@@ -1329,6 +1329,10 @@ const NAMES_FOUND = {
   E122: { offset: 0x13C0400, count: 1116, record: 72, ids: [723, 1109] },
   E120: null, E140: null, E142: null, E145: null,
 };
+// This fork's trial body: its facts are what the rules read, with no value found independently to compare with. The
+// checks against a *_FOUND table that every body needs, and those of the button map and the constructor tables' places,
+// are left out for it, not passed
+const TRIAL = new Set(['E109']);
 
 export function factsTests() {
   const bad = [];
@@ -1370,8 +1374,9 @@ export function factsTests() {
   }
   // every model whose block 2 is here (unpacked and pinned, or in its .BIN): the name table's offset and count, or the
   // rule's refusal (host/setnames.mjs block2; a body whose firmware is not here is skipped)
-  ok(Object.keys(NAMES_FOUND).length === Object.keys(MODELS).length && Object.keys(MODELS).every((c) => Object.hasOwn(NAMES_FOUND, c)), 'NAMES_FOUND names every MODELS body');
+  ok(Object.keys(MODELS).every((c) => TRIAL.has(c) !== Object.hasOwn(NAMES_FOUND, c)), 'NAMES_FOUND names every MODELS body but the trial one');
   for (const code of Object.keys(MODELS)) {
+    if (TRIAL.has(code)) continue;
     let blk;
     try { blk = block2(code).body; } catch (e) { if (e instanceof SettingNameError && / is here: /.test(e.message)) continue; throw e; }
     let got;
@@ -1832,12 +1837,12 @@ export function factsTests() {
     // modules 6 and 7), the rule's first three; every table ended by 0xFFFFFFFF after its count
     if (CTORS_FOUND[code]) ok(same(got.ctors, CTORS_FOUND[code]), `${code}: ctors ${hx(got.ctors ?? got)}, found ${hx(CTORS_FOUND[code])}`);
     const tables = [0x60714E78, 0x60EF9AD0, 0x615C71D4].map((v) => (code === 'E143' ? v : PORTS[code]?.[v]));
-    if (code === 'E143' || (PORTS[code] && got.ctors?.length === 4 && !['E118', 'E122'].includes(code))) ok(same(tables, got.ctors?.slice(0, 3).map(([t]) => t)), `${code}: A() of the constructor tables ${hx(tables)}, the rule's ${hx(got.ctors ?? got)}`);
+    if (code === 'E143' || (PORTS[code] && got.ctors?.length === 4 && !['E118', 'E122'].includes(code) && !TRIAL.has(code))) ok(same(tables, got.ctors?.slice(0, 3).map(([t]) => t)), `${code}: A() of the constructor tables ${hx(tables)}, the rule's ${hx(got.ctors ?? got)}`);
     for (const [t, n] of got.ctors ?? []) ok(u32(run, t - m.image_base + 4 * n) === 0xFFFFFFFF, `${code}: the constructor table ${hx(t)} is not ended after its ${n} pointers`);
     if (CBS_FOUND[code]) ok(same(got.cbs, CBS_FOUND[code]), `${code}: cbs ${hx(got.cbs ?? got)}, found ${hx(CBS_FOUND[code])}`);
     { const rh = recHeader(img); ok(same(rh, REC_HEADER_FOUND[code]), `${code}: recHeader ${hx(rh ?? 'none')}, found ${hx(REC_HEADER_FOUND[code] ?? 'none')}`); }
     if (SYNC_FOUND[code]) ok(same(got.display?.sync, SYNC_FOUND[code]), `${code}: display.sync ${hx(got.display ?? got)}, found ${hx(SYNC_FOUND[code])}`);
-    ok(got.board?.vsc?.levels === LEVELS_FOUND[code], `${code}: board.vsc ${hx(got.board?.vsc ?? got)}, found ${LEVELS_FOUND[code] === undefined ? 'none (not kind 3)' : `levels ${LEVELS_FOUND[code]}`}`);
+    if (!TRIAL.has(code)) ok(got.board?.vsc?.levels === LEVELS_FOUND[code], `${code}: board.vsc ${hx(got.board?.vsc ?? got)}, found ${LEVELS_FOUND[code] === undefined ? 'none (not kind 3)' : `levels ${LEVELS_FOUND[code]}`}`);
     ok(got.touch_panel?.driver === !NO_TOUCH_DRIVER.includes(code), `${code}: touch_panel ${hx(got.touch_panel ?? got)}, found ${NO_TOUCH_DRIVER.includes(code) ? 'no driver' : 'a driver'}`);
     ok(got.lens?.mount === !NO_LENS_MOUNT.includes(code), `${code}: lens ${hx(got.lens ?? got)}, found ${NO_LENS_MOUNT.includes(code) ? 'no mount' : 'a mount'}`);
     ok(same(got.lens?.focal, BUILTIN_FOCAL_FOUND[code] ?? null), `${code}: lens.focal ${hx(got.lens?.focal ?? got.lens)}, found ${hx(BUILTIN_FOCAL_FOUND[code] ?? null)}`);
@@ -1858,12 +1863,12 @@ export function factsTests() {
     if (TP_OPEN_FOUND[code]) ok(got.touch_api?.open === TP_OPEN_FOUND[code], `${code}: touch_api ${hx(got.touch_api ?? got)}, found ${hx(TP_OPEN_FOUND[code])}`);
     if (got.touch_api && PORTS[code]) ok(PORTS[code][0x501E40DA] === got.touch_api.open, `${code}: A() of the touch open ${hx(PORTS[code][0x501E40DA])}, the rule's ${hx(got.touch_api.open)}`);
     // the error log, and the port's place of E143's at the rule's (bin/port.mjs, how 'module-test')
-    ok(got.errlog?.entry === ERRLOG_FOUND[code], `${code}: errlog ${hx(got.errlog ?? got)}, found ${hx(ERRLOG_FOUND[code])}`);
+    if (!TRIAL.has(code)) ok(got.errlog?.entry === ERRLOG_FOUND[code], `${code}: errlog ${hx(got.errlog ?? got)}, found ${hx(ERRLOG_FOUND[code])}`);
     if (got.errlog && PORTS[code]) ok(PORTS[code][0x50047313] === got.errlog.entry, `${code}: A() of errlog ${hx(PORTS[code][0x50047313])}, the rule's ${hx(got.errlog.entry)}`);
     // the remaining-shots query, and the port's place of E143's at the rule's (bin/port.mjs, how 'shots-method')
-    ok(got.card?.shots_query === SHOTS_FOUND[code], `${code}: card ${hx(got.card ?? got)}, found ${hx(SHOTS_FOUND[code])}`);
+    if (!TRIAL.has(code)) ok(got.card?.shots_query === SHOTS_FOUND[code], `${code}: card ${hx(got.card ?? got)}, found ${hx(SHOTS_FOUND[code])}`);
     // the card slots' detect states (cardDetect)
-    ok(same([got.card?.detect?.table, got.card?.detect?.drives], DETECT_FOUND[code]), `${code}: card detect ${hx(got.card?.detect)}, found ${hx(DETECT_FOUND[code])}`);
+    if (!TRIAL.has(code)) ok(same([got.card?.detect?.table, got.card?.detect?.drives], DETECT_FOUND[code]), `${code}: card detect ${hx(got.card?.detect)}, found ${hx(DETECT_FOUND[code])}`);
     // the second card slot (cardSlots): E143's, E146's, E139's, E134's and E125's, none elsewhere
     ok(same(got.card?.slots ?? null, SLOTS_FOUND[code] ?? null), `${code}: the second card slot ${hx(got.card?.slots ?? null)}, found ${hx(SLOTS_FOUND[code] ?? null)}`);
     // the card's file system seams (fileSystem): the fields found by reading each body's code
@@ -2035,7 +2040,7 @@ function buttonFacts(ok) {
     const places = { lookup: at(0x5104D084), getter: at(0x5104BD2B), xlat: at(0x60E48E60) };
     let got;
     try { got = tables(buttonMap(img, places, m.image_base)); } catch (e) { if (!(e instanceof ButtonMapError)) throw e; got = e.message; }
-    ok(same(got, BUTTONS_FOUND[code]), `${code}: buttonMap ${hx(got)}, found ${hx(BUTTONS_FOUND[code])}`);
+    if (!TRIAL.has(code)) ok(same(got, BUTTONS_FOUND[code]), `${code}: buttonMap ${hx(got)}, found ${hx(BUTTONS_FOUND[code])}`);
     if (code !== 'E143') continue;
     // the controls, on E143: the getter's place read as the lookup (its first table steps 16 bytes), the reader's
     // row count one off, and a second default reader, each refused

@@ -289,6 +289,8 @@ export function createMachine({ rom, dramBytes = BOARD.dram_size, insnLimit = 10
   if (IMAGE_BASE < 0x60000000 || IMAGE_BASE - 0x60000000 + rom.length > dramBytes) throw new Error(`createMachine: the run-time image ${hex8(IMAGE_BASE)}+0x${rom.length.toString(16)} is outside the DRAM 0x60000000+0x${dramBytes.toString(16)}`);
   mem.U8.set(rom.subarray(0, n1), mem.ROM_OFF); mem.markDirty(mem.ROM_OFF, n1);
   mem.U8.set(rom, copy);
+  // E109: the reset head's copies to DRAM below the image base (src/fw/expand.mjs skips them)
+  for (const [from, len, to] of BOARD.preload ?? []) if (to < IMAGE_BASE && to >= 0x60000000) { mem.U8.set(rom.subarray(from, from + len), mem.DRAM_OFF + (to - 0x60000000)); mem.markDirty(mem.DRAM_OFF + (to - 0x60000000), len); }
   // S-STALERAM: the ranges the boot does not load hold the fill in DRAM (the flash view keeps the block as it is)
   for (const g of unloaded?.gaps ?? []) {
     if (g.lo < IMAGE_BASE || g.hi > IMAGE_BASE + rom.length || g.lo >= g.hi) throw new Error(`createMachine: the unloaded range ${hex8(g.lo)}..${hex8(g.hi)} is not inside the run-time image`);

@@ -1,5 +1,10 @@
 # OM-Emu
 
+> **This is a fork of [flatpanda/om-emu](https://github.com/flatpanda/om-emu) that adds the Olympus E-M1 (first
+> version, code E109, firmware 4.6).** The emulator is the work of flatpanda and the om-emu contributors; only the E109
+> port is new here. See [docs/e109-fork.md](docs/e109-fork.md) for what works, what does not, and how to run it.
+> No firmware is included. A run here never replaces a test on a camera.
+
 OM-Emu is a lab, written in JavaScript, that runs Olympus / OM System camera firmware outside the camera. It emulates
 the MN10300 (AM33) CPU these bodies use and the devices the firmware's user interface depends on (interrupt
 controller, timers, the OSD engine, the VSC display compositor, the SCPU interface), then runs the firmware's own

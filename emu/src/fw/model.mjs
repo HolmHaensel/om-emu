@@ -25,9 +25,16 @@ export const IMAGE_BASE = MODEL_INFO.image_base >>> 0, IMAGE_END = (IMAGE_BASE +
 const UNMAPPED = (address) => (0xFE000000 | (address & 0xFFFFFF)) >>> 0;
 export const isUnmapped = (address) => ((address >>> 24) & 0xFF) === 0xFE;
 const PORT = ON_LAB_MODEL ? null : PORTS[MODEL] ?? null;
+const RUNTIME_OVERRIDES = (!ON_LAB_MODEL && MODEL_INFO.overrides)
+  ? new Map(Object.entries(MODEL_INFO.overrides).map(([k, v]) => [Number(k) >>> 0, v.to === null ? null : Number(v.to) >>> 0]))
+  : null;
 export function A(address) {
   const v = address >>> 0;
   if (!PORT) return v;
+  if (RUNTIME_OVERRIDES && RUNTIME_OVERRIDES.has(v)) {
+    const ov = RUNTIME_OVERRIDES.get(v);
+    return ov === null ? UNMAPPED(v) : ov >>> 0;
+  }
   const to = PORT[v];
   return to === undefined ? v : to === null ? UNMAPPED(v) : to >>> 0;
 }
@@ -37,6 +44,8 @@ export function A(address) {
 // model without the fact throws where the lab first needs it, and one with it both ways throws too.
 export function fact(path, e143) {
   if (ON_LAB_MODEL) return e143;
+  // E109: MODELS local_facts overrides a rule's reading, each with its evidence at the entry
+  if (MODEL_INFO.local_facts && Object.hasOwn(MODEL_INFO.local_facts, path)) return MODEL_INFO.local_facts[path];
   const read = valueAt(FACTS[MODEL], path), hand = valueAt(MODEL_INFO, path);
   if (read !== undefined && hand !== undefined) throw new Error(`${MODEL}: ${path} is both read from the firmware (src/fw/ports.mjs FACTS) and given by hand (src/fw/models.mjs)`);
   if (read === undefined && hand === undefined) throw new Error(`${MODEL}: neither src/fw/ports.mjs FACTS nor src/fw/models.mjs gives ${path} (E143's is ${typeof e143 === 'object' ? JSON.stringify(e143) : e143})`);

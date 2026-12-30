@@ -7488,7 +7488,9 @@ export function readFacts({ img, family, resLoad }) {
   const facts = {};
   if (family.reset_head === 'flash-copy') {
     const { library, preload } = resetHead(img);
-    facts.board = { core_byte: coreByte(img, family.sram, family.sram_size), library, preload };
+    // E109: E109 has no SRAM core-byte getter (0 hits); its models.mjs entry gives core_byte by hand
+    let core; try { core = coreByte(img, family.sram, family.sram_size); } catch (e) { if (!/^coreByte: 0 /.test(e.message)) throw e; }
+    facts.board = { ...(core !== undefined && { core_byte: core }), library, preload };
   } else if (family.reset_head !== null) throw new Error(`readFacts: board reset_head ${JSON.stringify(family.reset_head)} has no rule here`);
   facts.board = { ...facts.board, vector_page: vectorPage(img) };
   if (family.vsc.kind === 3) facts.board.vsc = { levels: vscLevels(img, family.vsc.base) };
@@ -7555,6 +7557,13 @@ export function readFacts({ img, family, resLoad }) {
   facts.gui = guiCanvas(img);
   if (family.dram_rule !== 'mm-bank0' && family.dram_rule !== 'gui') throw new Error(`readFacts: board dram_rule ${JSON.stringify(family.dram_rule)} has no rule here`);
   facts.board.dram_size = family.dram_rule === 'mm-bank0' ? mmDramSize(mmBank0(img), facts.gui) : dramSize(facts.gui);
+  // E109: the gui rule takes the GUI banks as the top of DRAM; E109 runs its image above them
+  // (0x6daf1020..) and its resource slots higher still (string slot 0xafd8a000 + limit): then the DRAM is taken to end
+  // at the next 64 MiB boundary past the highest of the image end and the slots (E109: 0x10000000, I)
+  if (family.dram_rule === 'gui') {
+    const top = Math.max(imageBase(img).base + img.length, cached(string.slot) + string.limit, cached(font.slot) + font.limit) - 0x60000000;
+    if (top > facts.board.dram_size) facts.board.dram_size = Math.ceil(top / 0x4000000) * 0x4000000;
+  }
   const recview = recViewStandby(img);
   facts.recview = recview ?? null;
   facts.touch_int = touchIntWait(img) ?? null;

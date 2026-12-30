@@ -21,6 +21,7 @@
 // reads (FACTS[code].board) is not given here too. `checked`: in bin/modelcheck.mjs's default set, which it passes.
 import { OVERRIDES_E144 } from './overrides-E144.mjs';
 import { OVERRIDES_E122 } from './overrides-E122.mjs';
+import { OVERRIDES_E109 } from './overrides-E109.mjs';
 
 // The VSC register blocks the kind-1 compositor composes without (board vsc.unapplied; src/dev/vsccompose.mjs A21):
 // the highlight block (HIAREA1..3, HIBC, HILIGHT1..4: 0x48c..0x494, 0x4cc, 0x5d0..0x5dc), which E147's playback detail
@@ -1745,6 +1746,63 @@ export const MODELS = {
       '0x5002e6d2': { to: '0x5004c5a8', why: 'LEVEL_HANDLERS[4]: the kernel\'s level-handler table kcb[88] after its init holds 0x5004c5a8 (X); the leg map put levels 2 and 3 on level 1\'s handler and levels 4 and 5 one handler late (irq)' },
       '0x5002e68f': { to: '0x5004c56a', why: 'LEVEL_HANDLERS[5]: the kernel\'s level-handler table kcb[88] after its init holds 0x5004c56a (X); the leg map put levels 2 and 3 on level 1\'s handler and levels 4 and 5 one handler late (irq)' },
     },
+  },
+  // E-M1 (E109, fw 4.6): this fork's body, not in upstream om-emu; start, INFO, Super Control Panel and menu only
+  // Digests from the JS unpacker on the .BIN pinned in BLOBS.sha256 (0fa4b14c...): both blocks' checksums 0 (X).
+  // board.family E118 is a guess (I): the survey puts E109 on E144's MMIO family (ISC 0x8fe00000, VSC 0x9c000000) at
+  // its own base 0x6daf1020; the E118 family is the nearest older family the lab has
+  E109: {
+    name: 'E-M1', bin: 'OLY_E_109_4600_0000_0000.BIN', version: '4.6', res_block: 'blk01100000.OE.0101.bin',
+    rom_len: 17825728, rom_sha256: '39375497f3d794b6f4baca270fef9747dc9311962c247dd7dfca7ce3f6695684',
+    image_base: 0x6DAF1020,
+    res_len: 14680000, res_sha256: '3ff9a1f7afe93ae9d3843308e1e680d06047693701f8004576743f771e5e23ed',
+    // TFT 1.037M dots, EVF 2.36M dots (E-M1 specifications)
+    // the resource loader after the index read at 0x502e9be0: font slot 0xafd0a000 limit 0x7fc00 (0x502e9ddc), string
+    // slot 0xafd8a000 limit 0x3fc00 (0x502e9f6d) (X: src/fw/facts.mjs resLoader on the block)
+    // (now read by the port into src/fw/ports.mjs FACTS; the hand copy removed)
+    panels: { tft: [720, 480], evf: [1024, 768] },
+    card_fs: { native: false, why: 'not tried' },
+    // core_byte (I): src/fw/facts.mjs coreByte finds no getter on E109; the map from E122 pairs E122's getter 0x50002394
+    // (movbu (0x8ff00188),d0; retf) with a bare retf at 0x50005871 (D); E122's byte taken as the lab's stand-in
+    board: { family: 'E118', core_byte: 0x8FF00188 },
+    // through E122 with OM_PORT_REF_TABLE=1 (bin/port.mjs): E122's own chain (E130, E142, E144) is not unpacked here
+    port_via: 'E122',
+    // prop (D): the output-device property's writer in src/fw/facts.mjs evfCode's form at 0x500f7a0b, `mov 4014,d0;
+    // mov 8,d1` under `cmp 6` of the word 0x606ab7c0, as E122's 0x50184951 (4014, 6); the rule did not run because
+    // E143's second read site 0x50b76dbe is unplaced on E109
+    prop: { device: 4014, evf_code: 6 },
+    overrides: OVERRIDES_E109,
+    // display.timer_sleep (D): 0x503466fb, the E122->E109 map's pair of E122's 0x502f5e3e; after a retf, `movm; exthu;
+    // mov 0x6de37dc9,a2` (the default callback), then E122's tail `mov a0..; beq; movm; call` byte for byte, without
+    // E122's multiple-of-10 timer-kind test (so src/fw/facts.mjs timerSleep's pattern does not match)
+    display: { timer_sleep: 0x503466FB },
+    // H-DRVINIT (D): the reset path's early driver-init table walk 0x5004e1b6 (called at 0x50000298), E122's 0x50062ed4
+    // byte for byte but its table address (0x6dbc9720 vs 0x6012b74c); without it the software-timer init logs 0x19001802 (X)
+    boot_drivers: 0x5004E1B6,
+    // pwric_init (D+X): PWRIC serial-config init 0x500558b2 (-> 0x50055928, pure RAM writes to 0x605588a8..dc,
+    // incl. 400 kHz baud at 0x605588b0); must run before DISPLAY OPEN when H-TASKPSW admits IRQs, else PWRIC
+    // IRQ fires with baud 0 (A-CPU-DIV0 at 0x6db4be1f/0x6db4a66e -> SIO panic loop fault 7 at 0x50051127).
+    pwric_init: 0x500558B2,
+    // the display task the kernel starts at the bring-up (X: 'kernel would start firmware task entry 0x503490f2'), the
+    // same opening as E122's extra task 0x502f90f5 (movm; add -..,sp; ... D)
+    extra_tasks: [0x503490F2],
+    // as E122's: no disp_sync module of E143's form ("disp_sync_work" absent, X: grep); frame period assumed (A-PERIOD)
+    disp_sync_init: false,
+    frame_period_us: { tft: 16683, evf: 16683 },
+    // touch: false (X): during the TFT OPEN, E109 calls the place of E143's TP_I2C_READ (0x5035a77e) with d0 0x48,
+    // d1 0x1c, a0 a local at sp+8, a1 0x14 and a stack argument 2 (`mov 2,d0; mov d0,(4,sp)` at 0x5035ab6c); S-TPREG
+    // answered it in E143's form and overwrote the frame's return address (the ret at 0x5035abc1 went to pc 0)
+    touch: false,
+    // local_facts (src/fw/model.mjs): touch_args as E122's family form, not the rule's E143 form (read_len a1): the
+    // TFT OPEN's read at 0x5035ab99 passes d0 0x48, d1 0x1c and a1 0x14 (register 0x1c14, the E118 family's controller
+    // version register) and its length 2 at (4,sp), sp+36 in the callee (D: 0x5035ab6c..99; X: the ring trace, where the
+    // a1 length 0x14 overwrote the frame's return address)
+    local_facts: { 'touch_args.read_len': { sp: 36 }, 'touch_args.read_addr': ['d1', 'a1'], 'touch_args.write_len': { sp: 152 } },
+    // the dial init 0x500fcddb (after a retf; the leg map pairs E122's 0x50176f46 just before it) takes one fixed id table,
+    // `mov 0x6df21740,d0` with the slot area `mov 0xa0a677ac,d1` (D), as E120's form: no board select
+    dial: { table_ptr: null, table0: 0x6DF21740 },
+    frame_plane: null,
+    g4set: G4SET_UNCHECKED,
   },
 };
 export const codeOf = (m) => 'E' + m.bin.slice(6, 9);

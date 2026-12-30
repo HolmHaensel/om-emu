@@ -899,7 +899,9 @@ export function uiin_layout(image) {
       throw new PlayError(`UI_IN record ${g} of ${N} (${h8(rec)}): list ${h8(list)}, ${bytes} bytes of ${bits} bits, ${n} entries, ${v.u8(rec + 11)}: not a key group`);
     }
     const entries = [];
-    if (n) { const table = v.u32(list); for (let i = 0; i < n; i++) entries.push([Math.floor(i / bits), i % bits, v.u32(table + 8 * i), v.u8(table + 8 * i + 4), v.u8(table + 8 * i + 5)]); }
+    // E109: E109's records point at the entry table itself, no variant list (D: 0x6df21ff8 holds
+    // {0xc,1}, {0x100,2}, {0x1506,1}..., 0x6df2215c {0x101,2}, {0x2402,1}: codes, not pointers)
+    if (n) { const table = MODEL === 'E109' ? list : v.u32(list); for (let i = 0; i < n; i++) entries.push([Math.floor(i / bits), i % bits, v.u32(table + 8 * i), v.u8(table + 8 * i + 4), v.u8(table + 8 * i + 5)]); }
     groups.push({ bytes, bits, entries, old: v.u32(rec + 4) });
   }
   return { groups };
@@ -1097,6 +1099,9 @@ export class PlayLab extends N.NavLab {
     super.kernel_display(device, ctors, () => {
       if (this.display_task) this.step('K-DISPTASK act_tsk(DISPLAY task)', () => this.display_task.start());
       if (before_open) before_open();
+      // E109: H-DPCINIT before the open, as the boot head runs it before the kernel; E109's TFT open
+      // posts a deferred call (X: 'H-DPCINIT: 1 trigger writes before the deferred calls' init')
+      if (MODEL === 'E109' && this.sim.m.devices.dpc && !this.early_dpc) this.early_dpc = dpcInit(this, PlayError);
       if (this.touch_init_early && TOUCH_PIN && !MODEL_INFO.boot_drivers && this.sim.m.devices.gio_keys?.has(BOARD.tp_int.pin)) {
         // H-GIOSLOTS (A-TPINT on the E144 family): the slot reset before the init's registration; on the E118 family
         // the GIO init runs natively in H-DRVINIT, its reset with it (X: E122's 0x50001d41 from 0x50001ba4)
@@ -1960,7 +1965,7 @@ export class PlaySession extends N.NavSession {
     this.begin('play-bring-up');
     const ad = o.mutant !== 'no-adinit' ? adInit() : null;
     // H-DPCINIT here, and with the native lens too where H-ADINIT runs: a request's completion is a deferred call
-    if ((!this.lens || ad) && lab.sim.m.devices.dpc) this.dpc_bring_up();
+    if ((!this.lens || ad) && lab.sim.m.devices.dpc) { if (lab.early_dpc) this.dpc_init = lab.early_dpc; else this.dpc_bring_up(); }   // E109 ran it before the open
     if (ad) this.ad_bring_up(ad);                     // H-ADINIT, before UI_IN's module init as in the boot
     if (!MODEL_INFO.sio_devices && o.mutant !== 'no-siomap') this.sio_map_bring_up();
     const tid = [];
@@ -1998,7 +2003,8 @@ export class PlaySession extends N.NavSession {
     const [rc] = lab.nk.svc('act_tsk', { d0: this.uiin_tid });
     if (rc !== K.E_OK) throw new PlayError(`H-UIIN: act_tsk(${this.uiin_tid}) = ${rc}`);
     this.settle('H-UIIN start');
-    if (lab.sim.u32(UIIN_VARIANT) !== 0) throw new PlayError(`UI_IN variant (${h8(UIIN_VARIANT)}) = ${lab.sim.u32(UIIN_VARIANT)}: CONTROLS are variant 0`);
+    // E109: E109 has no UI_IN variant list (see uiin_layout above), so UIIN_VARIANT is unmapped
+    if (!(MODEL === 'E109' && isUnmapped(UIIN_VARIANT)) && lab.sim.u32(UIIN_VARIANT) !== 0) throw new PlayError(`UI_IN variant (${h8(UIIN_VARIANT)}) = ${lab.sim.u32(UIIN_VARIANT)}: CONTROLS are variant 0`);
     if (lab.sim.u32(UI_IN_SINK) !== 0) throw new PlayError(`(${h8(UI_IN_SINK)}) = 0x${lab.sim.u32(UI_IN_SINK).toString(16)}: UI_IN would post somewhere`);
     const g4 = lab.sim.read(G4_IMAGE, 2);
     if (g4set() && (g4[0] !== this.images[4][0] || g4[1] !== this.images[4][1])) {

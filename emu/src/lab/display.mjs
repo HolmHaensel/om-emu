@@ -1097,6 +1097,11 @@ export class DisplayLab extends OsdLab {
     return this.line_ns.get('hdmi');
   }
   open(device) {
+    // Run model's early PWRIC serial-config init once before DISPLAY OPEN (MODELS pwric_init, E109).
+    if (MODEL_INFO.pwric_init && !this._pwric_inited) {
+      this._pwric_inited = true;
+      this.call(MODEL_INFO.pwric_init, null, null, null, 20000);
+    }
     if (K3) this.vsc.set_line_ns(lookup(DEVICE, device).channel, this.line_ns.get(device).line_ns);
     const d = lookup(DEVICE, device);
     this.props.set(this.prop_device, d.prop);

@@ -209,7 +209,15 @@ function effective(c) {
   const R = MODELS[c].port_via, carry = MODELS[c].carry ?? [];
   if (!R) { if (carry.length) throw new Error(`${c}: src/fw/models.mjs carry without port_via`); effs.set(c, eff); return eff; }
   if (!Object.hasOwn(MODELS, R) || R === 'E143' || R === c) throw new Error(`${c}: src/fw/models.mjs port_via ${JSON.stringify(R)} is not another ported model`);
-  const ref = effective(R), refKnobs = knobsOf(R), rb = body(R), tb = body(c);
+  // OM_PORT_REF_TABLE=1 takes the reference's whole committed table (src/fw/ports.mjs
+  // PORTS[R], every E143 address it places) as its effective overrides instead of rebuilding its own chain, whose
+  // references (E122: E130, E142, E144) are not unpacked here; its nulls are left to the direct map
+  const ref = process.env.OM_PORT_REF_TABLE === '1'
+    ? new Map([...lits].filter((v) => !FIXED.has(v) && (Object.hasOwn(ports[R] ?? {}, v) ? ports[R][v] !== null
+        : (v > CODE_BASE && v < CODE_BASE + 0x2000000) || (v >= 0x60000000 && v < 0x78000000) || (v >= 0xa0000000 && v < 0xb8000000)))
+      .map((v) => [v, { to: (Object.hasOwn(ports[R] ?? {}, v) ? ports[R][v] : v) >>> 0, how: 'override' }]))
+    : effective(R);
+  const refKnobs = knobsOf(R), rb = body(R), tb = body(c);
   for (const k of carry) {
     if (!Object.hasOwn(KNOBS, k)) throw new Error(`${c}: src/fw/models.mjs carry ${k}: not a knob that carries (src/fw/knobs.mjs KNOBS)`);
     if (MODELS[c][k] !== undefined) throw new Error(`${c}: src/fw/models.mjs gives ${k} by hand and carries it from ${R}`);

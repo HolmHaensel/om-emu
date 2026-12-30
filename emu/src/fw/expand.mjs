@@ -38,6 +38,9 @@ export const expandBlobs = (rom) => expand(rom);
 // its run-time offset (address - base), so every reader of the image by run-time address sees what the code sees,
 // and the machine loads them with the image.
 function relocate(img, base, rows) {
+  // E109: rows below the base (E109 copies data to 0x60000fe0.. under its image at 0x6daf1020)
+  // are not part of the image; src/machine.mjs loads them into DRAM itself
+  rows = rows.filter(([, , to]) => to >= base);
   if (!rows.length) return img;
   for (const [from, len, to] of rows) {
     if (to < base || from < 0 || len < 0 || from + len > img.length) throw new Error(`expandImage: preload row [0x${from.toString(16)}, 0x${len.toString(16)}, 0x${to.toString(16)}] out of bounds`);
