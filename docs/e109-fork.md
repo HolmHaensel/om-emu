@@ -58,6 +58,7 @@ Every firmware change still needs a test on a camera, with a way back to the sto
   only the firmware of E109, E122 and E143.
 - `emu/test/test_facts.mjs`: the checks that compare with independently found values are left out for E109, because
   there are none yet.
+- `.github/workflows/test.yml`: the firmware-free tests also run on `e109`, and can be started by hand.
 
 ## Licence
 
